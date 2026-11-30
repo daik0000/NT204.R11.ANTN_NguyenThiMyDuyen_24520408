@@ -57,12 +57,20 @@ def test_null_or_empty_sections_keep_defaults(tmp_path, text):
     ({"alert": {"enabled": True}}, True),
     ({"alert": {"enabled": False}}, False),
     ({"engine": {"enabled": False}}, True),
+    (None, True),
+    ({"alert": {"enabled": None}}, True),
 ])
 def test_alert_enabled(cfg, expected):
     assert alert_enabled(cfg) is expected
 
 
+def test_alert_enabled_always_returns_bool():
+    for cfg in (None, {}, {"alert": None}, {"alert": {"enabled": None}}, {"alert": {"enabled": False}}):
+        assert type(alert_enabled(cfg)) is bool
+
+
 def test_alert_enabled_from_load_config(tmp_path):
+    assert alert_enabled(_load(tmp_path, "alert:\n  enabled:\n")) is True
     assert alert_enabled(_load(tmp_path, {"alert": None})) is True
     assert alert_enabled(_load(tmp_path, {"alert": {"enabled": False}})) is False
 
