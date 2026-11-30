@@ -37,6 +37,7 @@ python main.py --pcap test.pcap --config config/settings.yaml \
 
 pytest                                                # toàn bộ test
 pytest TEST/BT3                                       # chỉ test Part 3
+pytest TEST/BT4                                       # chỉ test Bài 4
 ```
 
 | Tham số | Mặc định | Ý nghĩa |
@@ -63,9 +64,10 @@ src/
 ├── capture/ parsers/ models/ logging/ utils/   # Part 1
 ├── decoder/ preprocessor/ flow/                # Part 2
 ├── rules/ engine/                              # Part 3: nạp rule, lập chỉ mục, so khớp
+├── alert/ report/                              # Bài 4: sinh alert từ Detection, báo cáo tổng hợp
 └── pipeline/               # ghép các bước
 TEST/
-├── BAI1/  BAI2/  BT3/      # test case và unit test từng phần
+├── BAI1/  BAI2/  BT3/  BT4/  # test case và unit test từng phần
 └── helpers/                # dựng PCAP cho test
 ```
 
@@ -175,6 +177,45 @@ pytest TEST/BT3
 ```
 
 Dòng tóm tắt cuối giữ nguyên các trường của Part 2 và thêm `rules(loaded=…, invalid=…, unsupported=…)`, `events_evaluated`, `candidates`, `detections`.
+
+## Bài 4 — Alert & Report
+
+> Trạng thái: đang xây dựng. Hiện mới có khung thư mục và cấu hình (`alert`, `report` trong `config/settings.yaml`); các module bên dưới sẽ được bổ sung dần theo từng commit.
+
+### Mục tiêu
+
+Biến Detection Event của Bài 3 thành **alert** mà người vận hành đọc được, rồi tổng hợp các alert thành **báo cáo**. Bài 4 chỉ đọc Detection, không sửa Parser, Flow Tracker hay Rule Engine.
+
+- **Alert:** từ mỗi Detection suy ra mức nghiêm trọng (`LOW` / `MEDIUM` / `HIGH` / `CRITICAL`) theo `priority` của rule, lọc theo `min_severity` và `suppress_sids`, gộp các alert trùng trong cửa sổ `window_seconds` (theo event-time), rồi ghi ra `alerts.jsonl`.
+- **Report:** đọc `alerts.jsonl` và tổng hợp thành `report.json`: số alert theo severity, `sid`, IP và theo khoảng thời gian (`time_bucket`), cùng bảng xếp hạng top `top_n` theo `rank_by`.
+
+### Pipeline
+
+```
+Rule Engine -> detections.jsonl (Detection Event)
+   -> Alert   (severity, lọc min_severity/suppress_sids, gộp trùng theo window_seconds)  -> alerts.jsonl
+   -> Report  (thống kê theo severity / sid / IP / time_bucket, top N)                   -> report.json
+```
+
+Tắt bằng `alert.enabled: false`; khi đó pipeline chạy đúng như Bài 3. `packet_id` và `flow_id` trong alert vẫn tra ngược được về `events.jsonl` và `flows.jsonl`.
+
+### Cấu trúc
+
+```
+src/
+├── alert/                  # config.py (alert_enabled); các module alert khác bổ sung sau
+└── report/                 # module báo cáo (bổ sung sau)
+TEST/BT4/
+└── unit/                   # unit test, tên file có tiền tố alert_ / report_ (không dùng __init__.py)
+```
+
+Cấu hình nằm ở hai section `alert` và `report` của `config/settings.yaml`, được kiểm tra khi khởi động như các section khác; thiếu section thì dùng mặc định trong `src/utils/config.py`.
+
+### Kiểm thử
+
+```bash
+pytest TEST/BT4
+```
 
 ## Giới hạn đã biết
 
