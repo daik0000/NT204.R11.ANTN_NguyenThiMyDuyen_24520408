@@ -33,3 +33,22 @@ engine:
       enabled: true
   disabled_sids: [] # tắt rule theo sid
   default_priority: 3 # dùng khi rule không có priority
+
+alert:
+  enabled: true # false: không tạo alert
+  severity_map: # priority của rule -> mức nghiêm trọng (LOW | MEDIUM | HIGH | CRITICAL)
+    1: CRITICAL
+    2: HIGH
+    3: MEDIUM
+    4: LOW
+  default_severity: LOW # dùng khi priority không có trong severity_map
+  min_severity: LOW # bỏ detection thấp hơn mức này
+  suppress_sids: [] # sid không sinh alert
+  window_seconds: 60 # cửa sổ gộp alert trùng (event-time, > 0)
+  storage:
+    type: jsonl
+    path: output/alerts.jsonl
+report:
+  top_n: 10 # số dòng trong mỗi bảng xếp hạng
+  rank_by: count # count | alerts
+  time_bucket: hour # hour | minute

@@ -36,7 +36,25 @@ DEFAULT_CONFIG = {
         "disabled_sids": [],
         "default_priority": 3,
     },
+    "alert": {
+        "enabled": True,
+        "severity_map": {1: "CRITICAL", 2: "HIGH", 3: "MEDIUM", 4: "LOW"},
+        "default_severity": "LOW",
+        "min_severity": "LOW",
+        "suppress_sids": [],
+        "window_seconds": 60,
+        "storage": {"type": "jsonl", "path": "output/alerts.jsonl"},
+    },
+    "report": {
+        "top_n": 10,
+        "rank_by": "count",
+        "time_bucket": "hour",
+    },
 }
+
+SEVERITIES = ("LOW", "MEDIUM", "HIGH", "CRITICAL")
+REPORT_RANK_BY = ("count", "alerts")
+REPORT_TIME_BUCKETS = ("hour", "minute")
 
 
 def _merge_configs(default, user):
@@ -72,6 +90,11 @@ def _check_unknown_keys(user):
         _check(isinstance(sec, dict), f"'{section}' must be a mapping")
         for key in sec:
             _check(key in defaults, f"unknown key '{section}.{key}'")
+    storage = (user.get("alert") or {}).get("storage")
+    if storage is not None:
+        _check(isinstance(storage, dict), "'alert.storage' must be a mapping")
+        for key in storage:
+            _check(key in DEFAULT_CONFIG["alert"]["storage"], f"unknown key 'alert.storage.{key}'")
 
 
 def _validate(cfg):
@@ -125,6 +148,44 @@ def _validate(cfg):
     _check(_is_int(eng["default_priority"]) and eng["default_priority"] >= 1,
            "engine.default_priority must be an integer >= 1")
 
+    _validate_alert(cfg["alert"])
+    _validate_report(cfg["report"])
+
+
+def _validate_alert(alert):
+    _check(isinstance(alert["enabled"], bool), "alert.enabled must be true/false")
+
+    smap = alert["severity_map"]
+    _check(isinstance(smap, dict), "alert.severity_map must be a mapping of priority -> severity")
+    for prio, sev in smap.items():
+        _check(_is_int(prio) and prio >= 1,
+               f"alert.severity_map key {prio!r} must be an integer >= 1")
+        _check(sev in SEVERITIES,
+               f"alert.severity_map[{prio}] must be one of {', '.join(SEVERITIES)}, got {sev!r}")
+
+    for key in ("default_severity", "min_severity"):
+        _check(alert[key] in SEVERITIES,
+               f"alert.{key} must be one of {', '.join(SEVERITIES)}, got {alert[key]!r}")
+
+    _check(isinstance(alert["suppress_sids"], list) and all(_is_int(sid) for sid in alert["suppress_sids"]),
+           "alert.suppress_sids must be a list of integers")
+    _check(_is_number(alert["window_seconds"]) and alert["window_seconds"] > 0,
+           "alert.window_seconds must be a number > 0")
+
+    storage = alert["storage"]
+    _check(isinstance(storage, dict), "alert.storage must be a mapping")
+    _check(storage["type"] == "jsonl", f"alert.storage.type must be 'jsonl', got {storage['type']!r}")
+    _check(isinstance(storage["path"], str) and storage["path"].strip() != "",
+           "alert.storage.path must be a non-empty string")
+
+
+def _validate_report(report):
+    _check(_is_int(report["top_n"]) and report["top_n"] >= 1, "report.top_n must be an integer >= 1")
+    _check(report["rank_by"] in REPORT_RANK_BY,
+           f"report.rank_by must be one of {', '.join(REPORT_RANK_BY)}, got {report['rank_by']!r}")
+    _check(report["time_bucket"] in REPORT_TIME_BUCKETS,
+           f"report.time_bucket must be one of {', '.join(REPORT_TIME_BUCKETS)}, got {report['time_bucket']!r}")
+
 
 def load_config(path=None):
     """
@@ -148,5 +209,8 @@ def load_config(path=None):
 
     _check_unknown_keys(user_config)
     final_config = _merge_configs(DEFAULT_CONFIG, user_config)
+    user_map = (user_config.get("alert") or {}).get("severity_map")
+    if user_map is not None:
+        final_config["alert"]["severity_map"] = copy.deepcopy(user_map)   # a lookup table replaces the default, never merges
     _validate(final_config)
     return final_config
